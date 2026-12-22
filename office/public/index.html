@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay House</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><img src="icon.svg" alt="" width="30" height="30">Relay House</h1>
+  <ol id="relay" aria-label="Project stages"></ol>
+  <p id="link" role="status">Connecting</p>
+  <button id="demo" type="button">Watch a demo</button>
+</header>
+<p id="banner" hidden>Demo: an invented project. No agent is running and no tokens are used.</p>
+<main>
+  <section id="house" aria-label="Office building">
+    <div id="scroll"><canvas id="view" role="img" aria-label="A cutaway office building with your agents. The Team list shows the same information as text."></canvas></div>
+  </section>
+  <aside>
+    <div id="tabs" role="tablist" aria-label="Panel">
+      <button role="tab" id="t-ask" aria-controls="p-ask" aria-selected="true">Ask</button>
+      <button role="tab" id="t-team" aria-controls="p-team" aria-selected="false" tabindex="-1">Team</button>
+      <button role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">Diary</button>
+    </div>
+    <section id="p-ask" role="tabpanel" aria-labelledby="t-ask">
+      <div id="chat" aria-live="polite"></div>
+      <form id="ask">
+        <label for="text">What should the team make?</label>
+        <textarea id="text" rows="4" maxlength="8000" placeholder="A booking website for a small dental clinic"></textarea>
+        <p id="problem" role="alert"></p>
+        <div class="row"><button class="main" id="send">Send to the orchestrator</button><button type="button" id="stop" hidden>Stop</button><button type="button" id="fresh" hidden>New project</button></div>
+        <p class="hint">Runs Claude Code on this computer and uses your plan or API key. Agents may create and edit files in this folder.</p>
+      </form>
+    </section>
+    <section id="p-team" role="tabpanel" aria-labelledby="t-team" hidden><div id="card"></div><div id="team"></div></section>
+    <section id="p-log" role="tabpanel" aria-labelledby="t-log" hidden><ol id="log"></ol></section>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

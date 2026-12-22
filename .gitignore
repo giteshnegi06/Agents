@@ -1,0 +1,14 @@
+# Personal Claude Code settings stay on each computer.
+.claude/settings.local.json
+.claude/worktrees/
+
+# Projects that the team builds from the office page live in their own repositories.
+projects/
+
+node_modules/
+.env
+.env.*
+*.log
+*.pid
+.DS_Store
+Thumbs.db
