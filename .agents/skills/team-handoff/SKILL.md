@@ -30,7 +30,7 @@ Read the files relevant to your task before you start. Edit only the file you ow
 This applies to every agent that changes files. Read-only agents skip it.
 
 - Before you change anything, look for an approved plan in your brief: the words `APPROVED PLAN` with the plan or its path.
-- **No approved plan**: read what you need, write the plan in the format from `.Codex/skills/plan-review/SKILL.md`, and stop. Change no other file. In your report, set Next to `orchestrator` for the plan check.
+- **No approved plan**: read what you need, write the plan in the format from `.agents/skills/plan-review/SKILL.md`, and stop. Change no other file. In your report, set Next to `orchestrator` for the plan check.
 - **Findings from the orchestrator**: make a new plan, or a new version of the work, that answers each one. Then stop again. If you disagree with a finding, say why with evidence.
 - **Approved plan**: do exactly that plan. If it turns out to be wrong, stop, keep the work so far, and report what must change. Do not improvise a different plan. When the work is done, report and stop. The orchestrator checks it before the next agent starts.
 - `requirements-analyst`, `project-manager`, `solution-architect` and `ux-researcher` write their document directly. The document is what gets checked.

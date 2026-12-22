@@ -9,7 +9,7 @@ description: Build accessible, fast and typed web interfaces with current React,
 
 1. Read the manifest, folder layout, lint rules and two similar components. Copy their conventions.
 2. For a new project, use the framework's official create command with the versions chosen in `03-architecture.md`.
-3. Read `.Codex/skills/stack-radar/snapshot.md` for breaking changes in the majors you use.
+3. Read `.agents/skills/stack-radar/snapshot.md` for breaking changes in the majors you use.
 
 ## Structure
 

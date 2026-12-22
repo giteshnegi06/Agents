@@ -107,4 +107,32 @@ These 26 skills were selected through [skillsdirectory.com](https://www.skillsdi
 | `gha-security-review` | [getsentry/skills](https://github.com/getsentry/skills/tree/c6bfe453920f/skills/gha-security-review) | `c6bfe453920f` | A | removed allowed-tools |
 | `terraform-style-guide` | [hashicorp/agent-skills](https://github.com/hashicorp/agent-skills/tree/5e30fa5c867b/plugins/terraform/skills/terraform-style-guide) | `5e30fa5c867b` | A | none |
 
+## Skills from ECC
+
+These 21 skills come from [affaan-m/ECC](https://github.com/affaan-m/ECC) at commit `2cf567c` (MIT, three marked Apache-2.0), copied on 2026-12-22. They fill gaps in the team: live database changes, error handling, containers, shared API contracts, existing codebases, other languages, popular frameworks, and ERP inventory, manufacturing and returns. None is preloaded. An agent reads one only when the condition in its file applies, so an unused skill adds no tokens. ECC's hooks, installer and its other 308 skills were not copied.
+
+| Skill | Used by | Local change |
+|---|---|---|
+| `database-migrations` | backend-developer, database-architect, devops-engineer | none |
+| `error-handling` | backend-developer, frontend-developer | none |
+| `contract-first` | backend-developer, frontend-developer, solution-architect | none |
+| `docker-patterns` | devops-engineer | removed the section that tests the ECC installer |
+| `codebase-onboarding` | maintenance-engineer, solution-architect | none |
+| `change-impact` | maintenance-engineer, code-reviewer | related skills point to ours |
+| `i18n-sync` | frontend-developer, content-writer | removed hook section; related links point to ours |
+| `make-interfaces-feel-better` | ui-designer, frontend-developer | none |
+| `laravel-patterns` | backend-developer | none |
+| `laravel-security` | backend-developer, code-reviewer | none |
+| `django-patterns` | backend-developer | none |
+| `fastapi-patterns` | backend-developer | none |
+| `nestjs-patterns` | backend-developer | none |
+| `prisma-patterns` | backend-developer, database-architect | none |
+| `redis-patterns` | backend-developer, database-architect | none |
+| `vue-patterns` | frontend-developer | none |
+| `nuxt4-patterns` | frontend-developer | none |
+| `react-testing` | test-engineer | links point to our skills |
+| `inventory-demand-planning` | erp-specialist | none (Apache-2.0) |
+| `production-scheduling` | erp-specialist | none (Apache-2.0) |
+| `returns-reverse-logistics` | erp-specialist | none (Apache-2.0) |
+
 Each skill keeps its author's licence. Read a skill again before you update it: skills are instructions that agents follow with your permissions.

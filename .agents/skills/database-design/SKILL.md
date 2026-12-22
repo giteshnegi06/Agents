@@ -7,9 +7,9 @@ description: Design schemas, indexes, migrations, tenant isolation, backups and 
 
 Read the guide for the chosen engine before you design:
 
-- PostgreSQL: `.Codex/skills/supabase-postgres-best-practices/SKILL.md`. It applies to any host. Skip the Supabase-only notes elsewhere.
-- MySQL: `.Codex/skills/mysql/SKILL.md`. It is mostly valid for MariaDB. Check differences, such as collations and JSON.
-- MongoDB: `.Codex/skills/mongodb-schema-design/SKILL.md`
+- PostgreSQL: `.agents/skills/supabase-postgres-best-practices/SKILL.md`. It applies to any host. Skip the Supabase-only notes elsewhere.
+- MySQL: `.agents/skills/mysql/SKILL.md`. It is mostly valid for MariaDB. Check differences, such as collations and JSON.
+- MongoDB: `.agents/skills/mongodb-schema-design/SKILL.md`
 - Others: read the official documentation.
 
 ## Relational rules
