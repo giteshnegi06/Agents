@@ -133,6 +133,80 @@ function scan() {
   return runs;
 }
 
+/* ---------- chat history ---------- */
+// Each request from the office page is a Claude Code session with its own log, so past chats are read back from those logs.
+// Only sessions that the office page started count: their first request ends with MARK.
+const MARK = 'This request comes from the office page.';
+const PICS = '\n\nAttached images.', IMAGE_ONLY = 'Look at the attached images and tell me what you can make from them.';
+const UPLOAD = /projects\/_uploads\/([0-9a-f-]+\.(?:png|jpg|gif|webp))/g, FOLDER = /(?:^|[\\/\s`'"(])projects[\\/]([a-zA-Z0-9][\w.-]*)/;
+class Past {
+  constructor(file) { this.file = file; this.reset(); }
+  reset() { this.offset = 0; this.office = null; this.msgs = []; this.reply = null; this.title = ''; this.project = ''; this.mtime = 0; }
+  update() {
+    let st; try { st = fs.statSync(this.file); } catch { return; }
+    if (st.size < this.offset) this.reset();
+    this.mtime = st.mtimeMs;
+    if (this.office === false) return;
+    const fd = fs.openSync(this.file, 'r');
+    try {
+      // Until the first request is read, read a little: most logs in the folder are not office chats.
+      let size = this.office === null ? 2 ** 19 : st.size - this.offset;
+      while (this.offset < st.size && this.office !== false) {
+        const buf = Buffer.alloc(Math.min(size, st.size - this.offset));
+        const n = fs.readSync(fd, buf, 0, buf.length, this.offset);
+        const end = buf.lastIndexOf(10, n - 1);
+        if (end < 0) { if (buf.length < st.size - this.offset) { size *= 2; continue; } break; }
+        this.offset += end + 1;
+        for (const line of buf.toString('utf8', 0, end).split('\n')) { if (line) { try { this.record(JSON.parse(line)); } catch { /* unknown record */ } } }
+        size = st.size - this.offset;
+      }
+    } finally { fs.closeSync(fd); }
+  }
+  record(r) {
+    if (r.isSidechain) return;
+    const c = r.message?.content, at = Date.parse(r.timestamp) || 0;
+    if (r.type === 'user' && !r.isMeta) {
+      if (Array.isArray(c) && c.some(b => b.type === 'tool_result')) return;
+      const text = typeof c === 'string' ? c : (c || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+      // Notes from background agents and Claude Code itself start with a tag. They are not the user's words.
+      if (!text.trim() || text.startsWith('<') || text.startsWith('[Request interrupted')) return;
+      if (this.office === null) this.office = text.includes(MARK);
+      if (!this.office) return;
+      this.close();
+      const images = [...text.matchAll(UPLOAD)].map(m => m[1]);
+      let t = text; for (const cut of ['\n\n' + MARK, PICS]) { const i = t.indexOf(cut); if (i >= 0) t = t.slice(0, i); }
+      t = t.trim(); if (images.length && t === IMAGE_ONLY) t = '';
+      this.title ||= clip(t || 'Images', 90);
+      this.msgs.push({ from: 'you', text: t.slice(0, 12000), images, at });
+    } else if (r.type === 'assistant' && this.office && Array.isArray(c)) {
+      for (const b of c) {
+        // The last text of a turn is the answer that the page showed.
+        if (b.type === 'text' && b.text.trim()) { this.reply = { from: r.isApiErrorMessage ? 'problem' : 'orchestrator', text: b.text.slice(0, 12000), images: [], at }; this.find(b.text); }
+        else if (b.type === 'tool_use') this.find(b.input?.file_path || b.input?.path || '');
+      }
+    }
+  }
+  find(s) { if (this.project) return; const m = FOLDER.exec(String(s)); if (m && m[1] !== '_uploads') this.project = m[1]; }
+  close() { if (this.reply) this.msgs.push(this.reply); this.reply = null; }
+  get chat() { return this.reply ? [...this.msgs, this.reply] : this.msgs; }
+}
+const pasts = new Map();
+function past(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const f = path.join(LOGS, id + '.jsonl');
+  if (!pasts.has(f)) pasts.set(f, new Past(f));
+  const p = pasts.get(f); p.update(); return p.office ? p : null;
+}
+function history() {
+  const out = [];
+  for (const e of list(LOGS)) {
+    if (!e.isFile() || !e.name.endsWith('.jsonl')) continue;
+    const id = path.basename(e.name, '.jsonl'), p = past(id);
+    if (p) out.push({ id, title: p.title, project: p.project, at: p.mtime, count: p.chat.length });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 50);
+}
+
 /* ---------- status ---------- */
 const diary = []; const before = new Map(); let first = true;
 function note(role, text, at = Date.now()) { diary.push({ role, text, at }); if (diary.length > 80) diary.shift(); }
@@ -157,7 +231,7 @@ function status() {
     }
   }
   first = false;
-  return { project: path.basename(PROJECT), roles, diary: diary.slice(-40), chat, busy: !!job };
+  return { project: path.basename(PROJECT), roles, diary: diary.slice(-40), chat, busy: !!job, session, history: history() };
 }
 
 /* ---------- requests to the orchestrator ---------- */
@@ -288,6 +362,13 @@ function handle(req, res) {
       }
       if (url.pathname === '/api/stop') { job?.stopByUser(); return done(202); }
       if (url.pathname === '/api/new') { if (job) return done(409, 'Stop the current request first.'); session = null; chat.length = 0; push(); return done(202); }
+      if (url.pathname === '/api/open') {
+        // The next request then goes on in that chat, with everything the orchestrator already knows.
+        if (job) return done(409, 'Stop the current request first.');
+        const p = past(typeof b.id === 'string' ? b.id : '');
+        if (!p) return done(404, 'That chat was not found. It may have been deleted.');
+        session = b.id; chat.length = 0; chat.push(...p.chat.slice(-60)); push(); return done(202);
+      }
       done(404);
     };
     return;

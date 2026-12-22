@@ -12,9 +12,9 @@ const scene = new Scene($('view'), id => { choose(id); if (id) tab('team'); });
 if (new URLSearchParams(location.search).has('debug')) window.scene = scene;
 
 /* ---------- panel ---------- */
-const TABS = ['ask', 'team', 'log'];
+const TABS = ['ask', 'hist', 'team', 'log'];
 function tab(name, focus) { for (const t of TABS) { const on = t === name, b = $('t-' + t); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + t).hidden = !on; if (on && focus) b.focus(); } }
-TABS.forEach((t, i) => { $('t-' + t).onclick = () => tab(t); $('t-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) tab(TABS[(i + d + 3) % 3], true); }; });
+TABS.forEach((t, i) => { $('t-' + t).onclick = () => tab(t); $('t-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) tab(TABS[(i + d + TABS.length) % TABS.length], true); }; });
 function choose(id) { selected = scene.selected = selected === id ? null : id; if (shown) { team(shown); } }
 
 for (const s of STAGES) { const li = el('li', { textContent: s.name }); li.style.setProperty('--c', s.color); li.dataset.id = s.id; $('relay').append(li); }
@@ -24,7 +24,7 @@ function render(s) {
   const busy = Object.entries(s.roles).filter(([, r]) => r.state !== 'idle');
   for (const li of $('relay').children) { const on = busy.some(([id]) => TEAM[id]?.stage === li.dataset.id); li.classList.toggle('on', on); on ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'); }
   $('link').textContent = busy.length ? `${busy.length} ${busy.length === 1 ? 'agent' : 'agents'} working now` : 'Everyone is on a break';
-  team(s); log(s); chat(s);
+  team(s); log(s); chat(s); history(s);
 }
 function team(s) {
   const box = $('team'), had = document.activeElement?.dataset?.who; box.replaceChildren();
@@ -62,18 +62,47 @@ function ready() {
   $('count').textContent = images.length ? `${images.length} of ${MAX_IMAGES} images` : '';
 }
 function grow() { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 220)}px`; }
+/* ---------- history ---------- */
+const when = at => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return today ? `Today ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+const aboutChat = h => [h.project && `projects/${h.project}`, when(h.at), `${h.count} ${h.count === 1 ? 'message' : 'messages'}`].filter(Boolean).join(' · ');
+async function openChat(id) { if (await post('/api/open', { id })) { tab('ask'); input.focus(); } }
+async function newChat() { if (await post('/api/new')) { tab('ask'); input.focus(); } }
+let histKey = '';
+function history(s) {
+  const all = s.history || [], key = JSON.stringify([all, s.session, s.busy]); if (key === histKey) return; histKey = key;
+  $('hist-busy').hidden = !s.busy; $('fresh2').disabled = s.busy;
+  const box = $('hist'); box.replaceChildren();
+  if (!all.length) box.append(el('li', { className: 'none', textContent: 'No chats yet. Each request you send from the Ask tab starts a chat, and it shows up here.' }));
+  for (const h of all) {
+    const open = h.id === s.session;
+    const b = el('button', { type: 'button', disabled: s.busy && !open, onclick: () => open ? tab('ask') : openChat(h.id) },
+      el('strong', { textContent: h.title || 'Untitled chat' }), el('small', { textContent: aboutChat(h) }), open ? el('span', { className: 'now', textContent: 'Open now' }) : '');
+    if (open) b.setAttribute('aria-current', 'true');
+    box.append(el('li', {}, b));
+  }
+}
+$('fresh2').onclick = newChat;
+
 function chat(s) {
-  busyNow = s.busy; ready(); $('fresh').hidden = s.busy || !s.chat.length;
-  const key = JSON.stringify([s.chat, s.busy]); if (key === chatKey) return; chatKey = key;
+  busyNow = s.busy; ready(); $('fresh').hidden = s.busy; $('bar').hidden = !s.chat.length;
+  const now = (s.history || []).find(h => h.id === s.session);
+  $('current').textContent = now ? (now.project ? `projects/${now.project}` : now.title) : '';
+  const recent = s.chat.length ? [] : (s.history || []).slice(0, 3);
+  const key = JSON.stringify([s.chat, s.busy, recent.map(h => [h.id, h.title, h.project])]); if (key === chatKey) return; chatKey = key;
   const box = $('chat'); box.replaceChildren();
   if (!s.chat.length) {
     box.append(el('div', { className: 'hello' }, el('h2', { textContent: 'What should the team make?' }),
       el('p', { textContent: 'Describe a website, an app or a system. Add screenshots or sketches if you have them. The orchestrator gives the work to the right agents, checks each result, and asks you when a decision is yours.' }),
-      el('div', { className: 'ideas' }, ...IDEAS.map(t => { const b = el('button', { type: 'button', textContent: t }); b.onclick = () => { input.value = t; grow(); ready(); input.focus(); }; return b; }))));
+      el('div', { className: 'ideas' }, ...IDEAS.map(t => { const b = el('button', { type: 'button', textContent: t }); b.onclick = () => { input.value = t; grow(); ready(); input.focus(); }; return b; })),
+      recent.length ? el('div', { className: 'recent' }, el('h3', { textContent: 'Carry on with a past chat' }),
+        ...recent.map(h => el('button', { type: 'button', disabled: s.busy, onclick: () => openChat(h.id) }, el('strong', { textContent: h.title || 'Untitled chat' }), el('small', { textContent: aboutChat(h) }))),
+        (s.history || []).length > 3 ? el('button', { type: 'button', className: 'more', textContent: 'All chats', onclick: () => tab('hist') }) : '') : ''));
   }
   for (const m of s.chat) {
     const who = { you: 'You', orchestrator: 'Orchestrator', problem: 'Problem' }[m.from];
-    const pics = (m.images || []).map(n => el('a', { href: `/uploads/${n}`, target: '_blank', rel: 'noopener' }, el('img', { src: `/uploads/${n}`, alt: 'Attached image' })));
+    // Uploaded images are deleted after a few days, so an old chat may point to an image that is gone.
+    const gone = e => e.target.closest('a').replaceWith(el('span', { className: 'gone', textContent: 'Image deleted' }));
+    const pics = (m.images || []).map(n => el('a', { href: `/uploads/${n}`, target: '_blank', rel: 'noopener' }, el('img', { src: `/uploads/${n}`, alt: 'Attached image', onerror: gone })));
     box.append(el('div', { className: `msg ${m.from}` }, el('b', { textContent: who }), pics.length ? el('div', { className: 'pics' }, ...pics) : '', m.text ? el('p', { textContent: m.text }) : ''));
   }
   if (s.busy) box.append(el('div', { className: 'working' }, el('span', { className: 'dots', ariaHidden: 'true' }, el('i'), el('i'), el('i')), 'The team is working. Watch the building to follow along.'));
@@ -133,7 +162,7 @@ $('ask').onsubmit = async e => {
   if (await post('/api/send', { text, images: images.map(i => ({ data: i.data })) })) { input.value = ''; images = []; thumbs(); grow(); }
   ready();
 };
-$('stop').onclick = () => post('/api/stop'); $('fresh').onclick = () => post('/api/new');
+$('stop').onclick = () => post('/api/stop'); $('fresh').onclick = newChat;
 
 /* ---------- demo ---------- */
 let demoTimer;
