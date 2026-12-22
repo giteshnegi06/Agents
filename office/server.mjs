@@ -3,6 +3,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT = path.resolve(process.env.OFFICE_PROJECT || path.join(HERE, '..'));
 const PORT = Number(process.env.PORT || 4317);
 const LOGS = process.env.OFFICE_LOGS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', PROJECT.replace(/[^a-zA-Z0-9]/g, '-'));
+const UPLOADS = path.join(PROJECT, 'projects', '_uploads');
 const RECENT = 12 * 3600e3;
 const STALE = 10 * 60e3, WAIT = 60 * 60e3;
 
@@ -160,7 +162,7 @@ function status() {
 
 /* ---------- requests to the orchestrator ---------- */
 const chat = []; let job = null, session = null; const ended = new Map();
-const say = (from, text) => { chat.push({ from, text: String(text).slice(0, 12000), at: Date.now() }); if (chat.length > 60) chat.shift(); };
+const say = (from, text, images = []) => { chat.push({ from, text: String(text).slice(0, 12000), images, at: Date.now() }); if (chat.length > 60) chat.shift(); };
 
 function findClaude() {
   if (process.env.OFFICE_CLAUDE) return process.env.OFFICE_CLAUDE;
@@ -174,8 +176,52 @@ function findClaude() {
   } catch { return 'claude'; }
 }
 
-function send(text) {
-  say('you', text);
+/* ---------- images ---------- */
+const MAX_IMAGES = 4, MAX_BYTES = 5 * 2 ** 20;
+// Uploaded images are only needed while the team works on a request, so old ones are deleted.
+const KEEP_DAYS = Number(process.env.OFFICE_KEEP_DAYS || 7);
+function cleanUploads() {
+  if (job) return; // the running request may still need its images
+  const cut = Date.now() - KEEP_DAYS * 864e5;
+  for (const e of list(UPLOADS)) {
+    if (!e.isFile() || !/^[0-9a-f-]+\.(png|jpg|gif|webp)$/.test(e.name)) continue;
+    const f = path.join(UPLOADS, e.name);
+    try { if (fs.statSync(f).mtimeMs < cut) fs.unlinkSync(f); } catch { /* already gone */ }
+  }
+}
+// The file's first bytes decide its type, never the name or the type the browser claims.
+const KINDS = [
+  ['png', b => b.length > 8 && b.readUInt32BE(0) === 0x89504E47],
+  ['jpg', b => b.length > 3 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF],
+  ['gif', b => b.toString('latin1', 0, 4) === 'GIF8'],
+  ['webp', b => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'],
+];
+const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+function saveImages(list) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > MAX_IMAGES) throw new Error(`Add up to ${MAX_IMAGES} images.`);
+  const files = list.map(img => {
+    const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/]+=*)$/.exec(typeof img?.data === 'string' ? img.data : '');
+    if (!m) throw new Error('One of the images could not be read. Add it again.');
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > MAX_BYTES) throw new Error('Each image must be 5 MB or smaller.');
+    const kind = KINDS.find(([, test]) => test(buf));
+    if (!kind) throw new Error('Only PNG, JPEG, GIF and WebP images can be added.');
+    return [buf, kind[0]];
+  });
+  fs.mkdirSync(UPLOADS, { recursive: true });
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+  return files.map(([buf, ext], i) => {
+    const name = `${stamp}-${crypto.randomBytes(3).toString('hex')}-${i + 1}.${ext}`;
+    fs.writeFileSync(path.join(UPLOADS, name), buf);
+    return name;
+  });
+}
+
+function send(text, images = []) {
+  say('you', text, images);
+  const pics = images.length ? `\n\nAttached images. Open each one with the Read tool, and give the paths to the agents that need them. These copies are deleted after ${KEEP_DAYS} days, so copy an image into the project folder if the project needs to keep it:\n${images.map(n => `- projects/_uploads/${n}`).join('\n')}` : '';
+  text = (text || 'Look at the attached images and tell me what you can make from them.') + pics;
   const exe = findClaude();
   const args = ['-p', '--agent', 'orchestrator', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--strict-mcp-config'];
   if (session) args.push('--resume', session);
@@ -219,7 +265,7 @@ const server = http.createServer((req, res) => {
   try { handle(req, res); } catch { if (!res.headersSent) { res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Bad request'); } }
 });
 function handle(req, res) {
-  const done = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'" }); res.end(body); };
+  const done = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'" }); res.end(body); };
   // Only pages on this computer may use the server.
   if (!HOSTS.has(req.headers.host)) return done(403, 'Forbidden');
   const url = new URL(req.url, 'http://localhost');
@@ -227,21 +273,29 @@ function handle(req, res) {
     let origin = ''; try { origin = new URL(req.headers.origin).host; } catch { /* missing */ }
     if (!HOSTS.has(origin) || !/^application\/json/.test(req.headers['content-type'] || '')) return done(403, 'Forbidden');
     let body = ''; req.setEncoding('utf8');
-    req.on('data', d => { body += d; if (body.length > 20000) req.destroy(); });
+    // Images make a request large, so only a request to the team may be big.
+    const limit = url.pathname === '/api/send' ? 30e6 : 20000;
+    req.on('data', d => { body += d; if (body.length > limit) { done(413, 'The images are too large. Add smaller ones.'); req.destroy(); } });
     req.on('end', () => { try { answer(); } catch { if (!res.headersSent) done(400, 'Bad request'); } });
     const answer = () => {
       let b; try { b = JSON.parse(body || '{}'); } catch { return done(400, 'Bad request'); }
       if (url.pathname === '/api/send') {
         const text = typeof b.text === 'string' ? b.text.trim() : '';
-        if (!text) return done(400, 'Write a request first.');
         if (job) return done(409, 'The team is still working on your last request.');
-        send(text); push(); return done(202);
+        let images; try { images = saveImages(b.images); } catch (e) { return done(400, e.message); }
+        if (!text && !images.length) return done(400, 'Write a request first.');
+        send(text, images); push(); return done(202);
       }
       if (url.pathname === '/api/stop') { job?.stopByUser(); return done(202); }
       if (url.pathname === '/api/new') { if (job) return done(409, 'Stop the current request first.'); session = null; chat.length = 0; push(); return done(202); }
       done(404);
     };
     return;
+  }
+  if (url.pathname.startsWith('/uploads/')) {
+    const name = url.pathname.slice(9), ext = /^[0-9a-f-]+\.(png|jpg|gif|webp)$/.exec(name)?.[1];
+    if (!ext) return done(404, 'Not found');
+    return fs.readFile(path.join(UPLOADS, name), (e, data) => e ? done(404, 'Not found') : done(200, data, IMAGE_TYPES[ext]));
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -257,4 +311,4 @@ function cleanUp() { if (!job) return; if (process.platform === 'win32') spawnSy
 process.on('exit', cleanUp);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanUp(); process.exit(0); });
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is in use. The office may already be open at http://localhost:${PORT}` : e.message); process.exit(1); });
-server.listen(PORT, '127.0.0.1', () => { console.log(`Office open at http://localhost:${PORT}\nWatching ${PROJECT}`); push(); setInterval(push, 800); setInterval(() => { for (const c of clients) c.write(': ok\n\n'); }, 20000); });
+server.listen(PORT, '127.0.0.1', () => { console.log(`Office open at http://localhost:${PORT}\nWatching ${PROJECT}`); push(); setInterval(push, 800); cleanUploads(); setInterval(cleanUploads, 3600e3); setInterval(() => { for (const c of clients) c.write(': ok\n\n'); }, 20000); });

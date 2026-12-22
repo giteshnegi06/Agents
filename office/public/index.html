@@ -26,13 +26,23 @@
       <button role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">Diary</button>
     </div>
     <section id="p-ask" role="tabpanel" aria-labelledby="t-ask">
+      <div id="bar"><button type="button" id="fresh" class="quiet" hidden>New project</button></div>
       <div id="chat" aria-live="polite"></div>
       <form id="ask">
-        <label for="text">What should the team make?</label>
-        <textarea id="text" rows="4" maxlength="8000" placeholder="A booking website for a small dental clinic"></textarea>
         <p id="problem" role="alert"></p>
-        <div class="row"><button class="main" id="send">Send to the orchestrator</button><button type="button" id="stop" hidden>Stop</button><button type="button" id="fresh" hidden>New project</button></div>
-        <p class="hint">Runs Claude Code on this computer and uses your plan or API key. Agents may create and edit files in this folder.</p>
+        <div id="box">
+          <div id="thumbs"></div>
+          <label for="text" class="sr">Message to the team</label>
+          <textarea id="text" rows="1" maxlength="8000" placeholder="Describe what the team should make"></textarea>
+          <div id="tools">
+            <button type="button" id="attach" class="icon" aria-label="Add images" title="Add images"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
+            <input type="file" id="pick" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+            <span id="count"></span>
+            <button id="send" class="icon round" aria-label="Send to the orchestrator" title="Send (Enter)" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button>
+            <button type="button" id="stop" class="icon round" aria-label="Stop the team" title="Stop" hidden><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg></button>
+          </div>
+        </div>
+        <p class="hint">Enter to send, Shift+Enter for a new line. Uses your Claude plan or API key. Agents can edit files in this folder.</p>
       </form>
     </section>
     <section id="p-team" role="tabpanel" aria-labelledby="t-team" hidden><div id="card"></div><div id="team"></div></section>

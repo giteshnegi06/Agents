@@ -33,7 +33,7 @@ The Ask tab sends your request to the orchestrator through Claude Code on this c
 claude auth login
 ```
 
-New projects go into `projects/`. The agents may create and edit files in this folder. Commands that need permission are refused, because the page has no permission prompt. Connected services such as Figma are switched off for these requests, because they add tokens to every agent. For full control, run `claude --agent orchestrator` in a terminal. The building shows that work too.
+New projects go into `projects/`. The agents may create and edit files in this folder. Commands that need permission are refused, because the page has no permission prompt. You can add up to 4 images, such as screenshots, sketches or a logo, by clicking +, pasting, or dragging them onto the box. Large images are made smaller first, because a bigger image only costs more tokens. The images are saved in `projects/_uploads/` and deleted after 7 days. Set `OFFICE_KEEP_DAYS` to keep them longer. Connected services such as Figma are switched off for these requests, because they add tokens to every agent. For full control, run `claude --agent orchestrator` in a terminal. The building shows that work too.
 
 ## How it works
 

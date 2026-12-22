@@ -51,14 +51,32 @@ function log(s) {
   if (!s.diary.length) list.append(el('li', { textContent: 'Nothing has happened yet today.' }));
   for (const d of [...s.diary].reverse()) list.append(el('li', {}, el('time', { textContent: d.at ? new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '' }), el('b', { textContent: nameOf(d.role) }), d.text));
 }
-let chatKey = '';
+/* ---------- ask ---------- */
+const IDEAS = ['A booking website for a dental clinic', 'Stock and billing software for a small shop', 'A CRM for a real estate agency'];
+const MAX_IMAGES = 4, MAX_SIDE = 1568, MAX_BYTES = 5 * 2 ** 20, IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const input = $('text'); let images = [], busyNow = false, chatKey = '';
+function ready() {
+  $('send').hidden = busyNow; $('stop').hidden = !busyNow;
+  $('send').disabled = !input.value.trim() && !images.length;
+  $('attach').disabled = images.length >= MAX_IMAGES;
+  $('count').textContent = images.length ? `${images.length} of ${MAX_IMAGES} images` : '';
+}
+function grow() { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 220)}px`; }
 function chat(s) {
-  $('send').disabled = s.busy; $('stop').hidden = !s.busy; $('fresh').hidden = s.busy || !s.chat.length;
+  busyNow = s.busy; ready(); $('fresh').hidden = s.busy || !s.chat.length;
   const key = JSON.stringify([s.chat, s.busy]); if (key === chatKey) return; chatKey = key;
   const box = $('chat'); box.replaceChildren();
-  if (!s.chat.length) box.append(el('p', { className: 'empty', textContent: 'Describe a website, an app or a system. The orchestrator gives the work to the right agents, checks each result, and asks you when a decision is yours.' }));
-  for (const m of s.chat) box.append(el('div', { className: `msg ${m.from}` }, el('b', { textContent: { you: 'You', orchestrator: 'Orchestrator', problem: 'Problem' }[m.from] }), el('p', { textContent: m.text })));
-  if (s.busy) box.append(el('p', { className: 'empty', textContent: 'The team is working on it. Watch the building to follow along.' }));
+  if (!s.chat.length) {
+    box.append(el('div', { className: 'hello' }, el('h2', { textContent: 'What should the team make?' }),
+      el('p', { textContent: 'Describe a website, an app or a system. Add screenshots or sketches if you have them. The orchestrator gives the work to the right agents, checks each result, and asks you when a decision is yours.' }),
+      el('div', { className: 'ideas' }, ...IDEAS.map(t => { const b = el('button', { type: 'button', textContent: t }); b.onclick = () => { input.value = t; grow(); ready(); input.focus(); }; return b; }))));
+  }
+  for (const m of s.chat) {
+    const who = { you: 'You', orchestrator: 'Orchestrator', problem: 'Problem' }[m.from];
+    const pics = (m.images || []).map(n => el('a', { href: `/uploads/${n}`, target: '_blank', rel: 'noopener' }, el('img', { src: `/uploads/${n}`, alt: 'Attached image' })));
+    box.append(el('div', { className: `msg ${m.from}` }, el('b', { textContent: who }), pics.length ? el('div', { className: 'pics' }, ...pics) : '', m.text ? el('p', { textContent: m.text }) : ''));
+  }
+  if (s.busy) box.append(el('div', { className: 'working' }, el('span', { className: 'dots', ariaHidden: 'true' }, el('i'), el('i'), el('i')), 'The team is working. Watch the building to follow along.'));
   box.scrollTop = box.scrollHeight;
 }
 async function post(path, body = {}) {
@@ -66,7 +84,55 @@ async function post(path, body = {}) {
   try { const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); return true; }
   catch (e) { $('problem').textContent = e instanceof TypeError ? 'The office server is not running. Start it again, then send your request.' : e.message; return false; }
 }
-$('ask').onsubmit = async e => { e.preventDefault(); const text = $('text').value.trim(); if (!text) { $('problem').textContent = 'Write a request first.'; $('text').focus(); return; } if (demo) stopDemo(); if (await post('/api/send', { text })) $('text').value = ''; };
+// Large pictures are made smaller here: Claude reads up to about 1568 pixels a side, and more only costs tokens.
+const readURL = file => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(file); });
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  if (k === 1 && file.type !== 'image/gif' && file.size <= MAX_BYTES * .7) return readURL(file);
+  const c = el('canvas', { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', .9);
+  return url.length * .75 > MAX_BYTES * .9 ? c.toDataURL('image/jpeg', .85) : url;
+}
+async function addImages(list) {
+  $('problem').textContent = '';
+  for (const file of list) {
+    if (!IMAGE_TYPES.includes(file.type)) { $('problem').textContent = 'Only PNG, JPEG, WebP and GIF images can be added.'; continue; }
+    if (images.length >= MAX_IMAGES) { $('problem').textContent = `You can add up to ${MAX_IMAGES} images.`; break; }
+    try { images.push({ name: file.name || 'Pasted image', data: await shrink(file) }); }
+    catch { $('problem').textContent = `${file.name || 'The image'} could not be read.`; }
+  }
+  thumbs(); ready();
+}
+function thumbs() {
+  $('thumbs').replaceChildren(...images.map((img, i) => {
+    const x = el('button', { type: 'button', className: 'x', textContent: '×', ariaLabel: `Remove ${img.name}`, title: 'Remove' });
+    x.onclick = () => { images.splice(i, 1); thumbs(); ready(); input.focus(); };
+    return el('figure', {}, el('img', { src: img.data, alt: img.name }), x);
+  }));
+}
+$('attach').onclick = () => $('pick').click();
+$('pick').onchange = e => { addImages([...e.target.files]); e.target.value = ''; };
+input.oninput = () => { grow(); ready(); };
+input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!busyNow) $('ask').requestSubmit(); } };
+input.onpaste = e => {
+  const files = [...e.clipboardData.items].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile());
+  if (!files.length) return;
+  if (!e.clipboardData.getData('text/plain')) e.preventDefault();
+  addImages(files);
+};
+const drop = $('p-ask');
+drop.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('box').classList.add('drag'); } };
+drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) $('box').classList.remove('drag'); };
+drop.ondrop = e => { e.preventDefault(); $('box').classList.remove('drag'); addImages([...e.dataTransfer.files]); };
+$('ask').onsubmit = async e => {
+  e.preventDefault(); const text = input.value.trim();
+  if (busyNow || (!text && !images.length)) return;
+  if (demo) stopDemo();
+  $('send').disabled = true;
+  if (await post('/api/send', { text, images: images.map(i => ({ data: i.data })) })) { input.value = ''; images = []; thumbs(); grow(); }
+  ready();
+};
 $('stop').onclick = () => post('/api/stop'); $('fresh').onclick = () => post('/api/new');
 
 /* ---------- demo ---------- */
