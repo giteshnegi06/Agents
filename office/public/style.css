@@ -31,8 +31,8 @@ aside { background: var(--panel); border-left: 1px solid var(--line); display: f
 [role=tabpanel] { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 #p-ask { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 12px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#bar { display: flex; justify-content: flex-end; min-height: 0; }
-#bar:has(#fresh[hidden]) { display: none; }
+#bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
+#current { font-size: 13px; color: var(--soft); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.quiet { min-height: 30px; padding: 0 10px; border-color: var(--line); font-size: 13px; color: var(--soft); }
 #chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 2px; }
 #chat p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -41,6 +41,21 @@ button.quiet { min-height: 30px; padding: 0 10px; border-color: var(--line); fon
 .hello p { color: var(--soft); font-size: 14px; }
 .ideas { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 14px; }
 .ideas button { min-height: 34px; border: 1px solid var(--line); border-radius: 999px; font-weight: 500; font-size: 13.5px; text-align: left; }
+.recent { margin-top: 22px; display: grid; gap: 6px; }
+.recent h3 { margin: 0 0 2px; font-size: 13.5px; }
+.recent button, #hist button { display: grid; gap: 1px; width: 100%; min-height: 0; padding: 8px 11px; text-align: left; font-weight: 400; border-color: var(--line); }
+.recent strong, #hist strong { font-weight: 600; overflow-wrap: anywhere; }
+.recent small, #hist small { color: var(--soft); font-size: 12.5px; }
+.recent .more { justify-self: start; width: auto; padding: 0 10px; min-height: 30px; font-size: 13px; color: var(--soft); }
+#hist-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+#hist-head p, #hist-busy { margin: 0; font-size: 13.5px; color: var(--soft); }
+#hist-head button { flex: none; }
+#hist-busy { margin-bottom: 10px; color: #8A5A00; font-weight: 600; }
+#hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#hist .none { font-size: 14px; color: var(--soft); }
+#hist button[aria-current] { background: #E6EBF6; border-color: #B9C0D2; }
+#hist .now { font-size: 12px; font-weight: 700; color: var(--ok); }
+.gone { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 10px; border: 1px dashed var(--line); font-size: 11.5px; color: var(--soft); text-align: center; }
 .msg b { display: block; font-size: 12.5px; margin-bottom: 2px; }
 .msg.you { align-self: flex-end; max-width: 88%; padding: 9px 13px; border-radius: 18px 18px 4px 18px; background: #EEF1F7; }
 .msg.you b { display: none; }

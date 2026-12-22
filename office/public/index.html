@@ -22,11 +22,12 @@
   <aside>
     <div id="tabs" role="tablist" aria-label="Panel">
       <button role="tab" id="t-ask" aria-controls="p-ask" aria-selected="true">Ask</button>
+      <button role="tab" id="t-hist" aria-controls="p-hist" aria-selected="false" tabindex="-1">History</button>
       <button role="tab" id="t-team" aria-controls="p-team" aria-selected="false" tabindex="-1">Team</button>
       <button role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">Diary</button>
     </div>
     <section id="p-ask" role="tabpanel" aria-labelledby="t-ask">
-      <div id="bar"><button type="button" id="fresh" class="quiet" hidden>New project</button></div>
+      <div id="bar" hidden><span id="current"></span><button type="button" id="fresh" class="quiet" hidden>New project</button></div>
       <div id="chat" aria-live="polite"></div>
       <form id="ask">
         <p id="problem" role="alert"></p>
@@ -44,6 +45,11 @@
         </div>
         <p class="hint">Enter to send, Shift+Enter for a new line. Uses your Claude plan or API key. Agents can edit files in this folder.</p>
       </form>
+    </section>
+    <section id="p-hist" role="tabpanel" aria-labelledby="t-hist" hidden>
+      <div id="hist-head"><p>Open a past chat to read it again or carry on where you left off. The orchestrator remembers everything from that chat.</p><button type="button" id="fresh2" class="quiet">New project</button></div>
+      <p id="hist-busy" hidden>The team is working. Stop the request to open another chat.</p>
+      <ol id="hist"></ol>
     </section>
     <section id="p-team" role="tabpanel" aria-labelledby="t-team" hidden><div id="card"></div><div id="team"></div></section>
     <section id="p-log" role="tabpanel" aria-labelledby="t-log" hidden><ol id="log"></ol></section>
